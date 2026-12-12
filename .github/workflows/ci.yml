@@ -27,7 +27,6 @@ jobs:
 
       - name: Bootstrap Synthetic Dataset & Models
         run: |
-          python -m chainsentinel.cli generate --tx 1000 --seed 42 --output-dir data/synthetic
           python -m chainsentinel.cli ingest data/synthetic/observations.json --format json
           python -m chainsentinel.cli cluster --change-threshold 0.65 --eval-ground-truth data/synthetic/ground_truth.json
           python -m chainsentinel.cli train --eval-ground-truth data/synthetic/ground_truth.json
