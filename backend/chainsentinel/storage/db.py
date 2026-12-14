@@ -48,6 +48,20 @@ class DatabaseManager:
         """Get a lightweight cursor for thread isolation."""
         return self.conn
 
+    def _execute_with_table(self, name: str, tbl: pa.Table, sql: str) -> None:
+        """Register an Arrow table on a fresh cursor, execute SQL, and clean up."""
+        _ = self.conn  # Ensure underlying _conn is initialized
+        cur = self._conn.cursor()
+        try:
+            cur.register(name, tbl)
+            cur.execute(sql)
+        finally:
+            try:
+                cur.unregister(name)
+            except Exception:
+                pass
+            cur.close()
+
     def initialize(self) -> None:
         """Initialize database schema tables and indexes."""
         with self._lock:
@@ -316,9 +330,11 @@ class DatabaseManager:
             "total_sent_sat": [int(r.get("total_sent_sat", 0)) for r in rows],
             "created_at": [float(r.get("created_at", time.time())) for r in rows],
         })
-        self.conn.register("_entity_chunk", tbl)
-        self.conn.execute("INSERT OR REPLACE INTO entities SELECT * FROM _entity_chunk")
-        self.conn.unregister("_entity_chunk")
+        self._execute_with_table(
+            "_entity_chunk",
+            tbl,
+            "INSERT OR REPLACE INTO entities SELECT * FROM _entity_chunk",
+        )
         return len(rows)
 
     def insert_address_entity_map_batch(self, rows: list[dict[str, Any]]) -> int:
@@ -331,9 +347,11 @@ class DatabaseManager:
             "confidence": [float(r.get("confidence", 1.0)) for r in rows],
             "method": [str(r.get("method", "CIOH")) for r in rows],
         })
-        self.conn.register("_aem_chunk", tbl)
-        self.conn.execute("INSERT OR REPLACE INTO address_entity_map SELECT * FROM _aem_chunk")
-        self.conn.unregister("_aem_chunk")
+        self._execute_with_table(
+            "_aem_chunk",
+            tbl,
+            "INSERT OR REPLACE INTO address_entity_map SELECT * FROM _aem_chunk",
+        )
         return len(rows)
 
     def insert_graph_edges_batch(self, rows: list[dict[str, Any]]) -> int:
@@ -347,9 +365,11 @@ class DatabaseManager:
             "weight": [float(r.get("weight", 1.0)) for r in rows],
             "metadata_json": [r.get("metadata_json", "{}") for r in rows],
         })
-        self.conn.register("_edge_chunk", tbl)
-        self.conn.execute("INSERT INTO graph_edges SELECT * FROM _edge_chunk")
-        self.conn.unregister("_edge_chunk")
+        self._execute_with_table(
+            "_edge_chunk",
+            tbl,
+            "INSERT INTO graph_edges SELECT * FROM _edge_chunk",
+        )
         return len(rows)
 
     def clear_graph_resolution(self) -> None:
@@ -497,9 +517,11 @@ class DatabaseManager:
             "is_anonymizer": [bool(r.get("is_anonymizer", False)) for r in rows],
             "sensor_count": [int(r.get("sensor_count", 1)) for r in rows],
         })
-        self.conn.register("_txo_chunk", tbl)
-        self.conn.execute("INSERT OR REPLACE INTO tx_origins SELECT * FROM _txo_chunk")
-        self.conn.unregister("_txo_chunk")
+        self._execute_with_table(
+            "_txo_chunk",
+            tbl,
+            "INSERT OR REPLACE INTO tx_origins SELECT * FROM _txo_chunk",
+        )
         return len(rows)
 
     def insert_ip_entity_links_batch(self, rows: list[dict[str, Any]]) -> int:
@@ -514,9 +536,11 @@ class DatabaseManager:
             "n_tx": [int(r.get("n_tx", 1)) for r in rows],
             "first_seen_ratio": [float(r.get("first_seen_ratio", 0.0)) for r in rows],
         })
-        self.conn.register("_iel_chunk", tbl)
-        self.conn.execute("INSERT OR REPLACE INTO ip_entity_links SELECT * FROM _iel_chunk")
-        self.conn.unregister("_iel_chunk")
+        self._execute_with_table(
+            "_iel_chunk",
+            tbl,
+            "INSERT OR REPLACE INTO ip_entity_links SELECT * FROM _iel_chunk",
+        )
         return len(rows)
 
     def insert_shares_origin_links_batch(self, rows: list[dict[str, Any]]) -> int:
@@ -530,9 +554,11 @@ class DatabaseManager:
             "co_occurrences": [int(r.get("co_occurrences", 1)) for r in rows],
             "p_value": [float(r.get("p_value", 1.0)) for r in rows],
         })
-        self.conn.register("_sol_chunk", tbl)
-        self.conn.execute("INSERT OR REPLACE INTO shares_origin_links SELECT * FROM _sol_chunk")
-        self.conn.unregister("_sol_chunk")
+        self._execute_with_table(
+            "_sol_chunk",
+            tbl,
+            "INSERT OR REPLACE INTO shares_origin_links SELECT * FROM _sol_chunk",
+        )
         return len(rows)
 
     def insert_entity_network_signatures_batch(self, rows: list[dict[str, Any]]) -> int:
@@ -548,9 +574,11 @@ class DatabaseManager:
             "circadian_entropy": [float(r.get("circadian_entropy", 0.0)) for r in rows],
             "geo_hop_count": [int(r.get("geo_hop_count", 0)) for r in rows],
         })
-        self.conn.register("_ens_chunk", tbl)
-        self.conn.execute("INSERT OR REPLACE INTO entity_network_signatures SELECT * FROM _ens_chunk")
-        self.conn.unregister("_ens_chunk")
+        self._execute_with_table(
+            "_ens_chunk",
+            tbl,
+            "INSERT OR REPLACE INTO entity_network_signatures SELECT * FROM _ens_chunk",
+        )
         return len(rows)
 
     def clear_correlation_data(self) -> None:
@@ -631,9 +659,11 @@ class DatabaseManager:
             "alert_json": json_payloads,
             "created_at": [float(r.get("created_at", now)) for r in rows],
         })
-        self.conn.register("_alert_chunk", tbl)
-        self.conn.execute("INSERT OR REPLACE INTO alerts SELECT * FROM _alert_chunk")
-        self.conn.unregister("_alert_chunk")
+        self._execute_with_table(
+            "_alert_chunk",
+            tbl,
+            "INSERT OR REPLACE INTO alerts SELECT * FROM _alert_chunk",
+        )
         return len(rows)
 
     def get_alert(self, alert_id: str) -> dict[str, Any] | None:
@@ -710,9 +740,11 @@ class DatabaseManager:
             ],
             "updated_at": [float(r.get("updated_at", now)) for r in rows],
         })
-        self.conn.register("_feat_chunk", tbl)
-        self.conn.execute("INSERT OR REPLACE INTO entity_features SELECT * FROM _feat_chunk")
-        self.conn.unregister("_feat_chunk")
+        self._execute_with_table(
+            "_feat_chunk",
+            tbl,
+            "INSERT OR REPLACE INTO entity_features SELECT * FROM _feat_chunk",
+        )
         return len(rows)
 
     def get_entity_features(self, entity_id: str) -> dict[str, Any] | None:
